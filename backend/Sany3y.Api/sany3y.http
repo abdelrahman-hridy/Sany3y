@@ -1,0 +1,21 @@
+
+###
+POST http://localhost:5295/auth/signup
+Content-Type: application/json
+
+{
+    "FullName": "Abdelrahman a Ahmed",
+    "PhoneNumber": "0159357456",
+    "Email": "fake@sample.com",
+    "Password": "wasd12345",
+    "Role": 0
+}
+
+###
+POST http://localhost:5295/auth/login
+Content-Type: application/json
+
+{
+    "PhoneNumber": "0159357456",
+    "Password": "wasd12345"
+}
