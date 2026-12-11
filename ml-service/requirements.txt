@@ -9,3 +9,5 @@ python-dotenv==1.2.4
 scikit-learn==1.9.1
 uvicorn==0.56.0
 xgboost==3.4.1
+pytest==9.2.0
+httpx2==2.18.1
