@@ -33,5 +33,5 @@ public class Transaction
 
     // Navigation
     public Wallet Wallet { get; set; } = default!;
-    public ServiceRequest? Request { get; set; }
+    public Request? Request { get; set; }
 }

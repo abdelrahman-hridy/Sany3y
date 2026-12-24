@@ -1,9 +1,10 @@
-using Sany3y.Api.Models;
 namespace Sany3y.Api.Models;
 
+/// <summary>Config/lookup entity seeded from the ML service catalog.</summary>
 public class ServiceCategory
 {
-    public Categories CategoryId { get; set; }
+    /// <summary>Matches ML service_category, e.g. "Plumbing".</summary>
+    public required string Code { get; set; }
 
     public required string Name { get; set; }
 
@@ -18,9 +19,10 @@ public class ServiceCategory
 
 public class SubCategory
 {
-    public SubCategories SubCategoryId { get; set; }
+    /// <summary>Matches ML sub_category, e.g. "Fix_Faucet".</summary>
+    public required string Code { get; set; }
 
-    public Categories CategoryId { get; set; }
+    public required string CategoryCode { get; set; }
 
     public required string Name { get; set; }
 

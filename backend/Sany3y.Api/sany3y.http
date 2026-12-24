@@ -1,21 +1,168 @@
+@host = http://localhost:5295
+@password = password123
 
-###
-POST http://localhost:5295/auth/signup
+### Health
+GET {{host}}/health
+
+### Service catalog (categories, subcategories, zone classes, price bounds)
+GET {{host}}/catalog
+
+### 1. Sign up a client
+# @name signupClient
+POST {{host}}/auth/signup/client
 Content-Type: application/json
 
 {
-    "FullName": "Abdelrahman a Ahmed",
-    "PhoneNumber": "0159357456",
-    "Email": "fake@sample.com",
-    "Password": "wasd12345",
-    "Role": 0
+    "FullName": "Client One",
+    "PhoneNumber": "01000000001",
+    "Email": "client1@example.com",
+    "Password": "{{password}}"
 }
+@clientToken = {{signupClient.response.body.Token}}
 
-###
-POST http://localhost:5295/auth/login
+### 2. Sign up a technician (category only; the category owns its subcategories)
+# @name signupTech1
+POST {{host}}/auth/signup/technician
 Content-Type: application/json
 
 {
-    "PhoneNumber": "0159357456",
-    "Password": "wasd12345"
+    "FullName": "Plumber One",
+    "PhoneNumber": "01000000002",
+    "Email": "plumber1@example.com",
+    "Password": "{{password}}",
+    "CategoryCode": "Plumbing",
+    "YearsExperience": 5,
+    "Latitude": 30.0444,
+    "Longitude": 31.2357,
+    "IsOnline": true
 }
+@tech1Token = {{signupTech1.response.body.Token}}
+@tech1Id = {{signupTech1.response.body.User.UserId}}
+
+### 2b. Sign up a second technician in the same category
+# @name signupTech2
+POST {{host}}/auth/signup/technician
+Content-Type: application/json
+
+{
+    "FullName": "Plumber Two",
+    "PhoneNumber": "01000000003",
+    "Password": "{{password}}",
+    "CategoryCode": "Plumbing"
+}
+@tech2Token = {{signupTech2.response.body.Token}}
+
+### Login (phone number or email in PhoneNumber)
+# @name login
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+    "PhoneNumber": "client1@example.com",
+    "Password": "{{password}}"
+}
+
+### 3(a). Ask for a benchmark price (no price in the body) -> creates a Draft with ModelVersion
+# @name quote
+POST {{host}}/requests/quote
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{
+    "CategoryCode": "Plumbing",
+    "SubCategoryCode": "Fix_Faucet",
+    "ZoneClass": "Class_A",
+    "DistanceKm": 3.5,
+    "IsPeakHour": false,
+    "IsWeekend": true,
+    "Latitude": 30.0444,
+    "Longitude": 31.2357,
+    "Description": "Kitchen faucet is leaking"
+}
+@requestId = {{quote.response.body.RequestId}}
+@benchmarkPrice = {{quote.response.body.BenchmarkPrice}}
+
+### 3(b). Confirm the exact benchmark price -> publishes the Open request
+POST {{host}}/requests/{{requestId}}/confirm
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{
+    "CustomerOfferPrice": {{benchmarkPrice}}
+}
+
+### Client's own requests (including drafts)
+GET {{host}}/requests/my
+Authorization: Bearer {{clientToken}}
+
+### 4. Technician sees Open requests in their category (exact location hidden)
+GET {{host}}/requests/available
+Authorization: Bearer {{tech1Token}}
+
+### 4(a). Technician 1 places a bid within PriceRangeMin..PriceRangeMax
+# @name bid1
+POST {{host}}/requests/{{requestId}}/bids
+Authorization: Bearer {{tech1Token}}
+Content-Type: application/json
+
+{
+    "Price": 230,
+    "EtaMinutes": 20
+}
+@bid1Id = {{bid1.response.body.BidId}}
+
+### 4(a). Technician 2 places a competing bid
+# @name bid2
+POST {{host}}/requests/{{requestId}}/bids
+Authorization: Bearer {{tech2Token}}
+Content-Type: application/json
+
+{
+    "Price": 240,
+    "EtaMinutes": 15
+}
+@bid2Id = {{bid2.response.body.BidId}}
+
+### Technician 2 edits their pending bid
+PUT {{host}}/bids/{{bid2Id}}
+Authorization: Bearer {{tech2Token}}
+Content-Type: application/json
+
+{
+    "Price": 245,
+    "EtaMinutes": 12
+}
+
+### 3(c). Client views all bids on their request
+GET {{host}}/requests/{{requestId}}/bids
+Authorization: Bearer {{clientToken}}
+
+### 3(d). Client accepts exactly one bid
+POST {{host}}/requests/{{requestId}}/accept
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{
+    "BidId": "{{bid1Id}}"
+}
+
+### Request detail (assigned technician now sees exact location)
+GET {{host}}/requests/{{requestId}}
+Authorization: Bearer {{tech1Token}}
+
+### 5. Client confirms the job is done -> Status = Completed
+POST {{host}}/requests/{{requestId}}/complete
+Authorization: Bearer {{clientToken}}
+
+### 5. Client reviews the technician (only allowed when Completed)
+POST {{host}}/requests/{{requestId}}/reviews
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{
+    "Rating": 5,
+    "ReviewText": "Great work, fixed the leak quickly."
+}
+
+### Public reviews for the technician
+GET {{host}}/technicians/{{tech1Id}}/reviews

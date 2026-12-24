@@ -3,8 +3,7 @@ namespace Sany3y.Api.Models;
 public enum UserRole
 {
     Customer,
-    Technician,
-    System
+    Technician
 }
 
 public enum VerificationStatus
@@ -30,6 +29,7 @@ public enum BidStatus
 {
     Pending,
     Accepted,
+    Rejected
 }
 
 public enum TransactionType
@@ -39,24 +39,4 @@ public enum TransactionType
     EscrowRelease,
     Commission,
     Refund
-}
-
-public enum AreaLabel
-{
-    Zone_A,
-    Zone_B,
-    Zone_C
-}
-
-
-public enum Categories
-{
-    Plumber,
-    Electrician,
-    Carpenter
-}
-
-public enum SubCategories
-{
-
 }

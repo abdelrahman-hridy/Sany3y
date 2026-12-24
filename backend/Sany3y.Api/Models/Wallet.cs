@@ -1,4 +1,3 @@
-using System.Transactions;
 namespace Sany3y.Api.Models;
 
 public class Wallet
@@ -17,8 +16,6 @@ public class Wallet
     public string Currency { get; set; } = "EGP";
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
-
-    public byte[] RowVersion { get; set; } = default!;
 
     // Navigation
     public User User { get; set; } = default!;
