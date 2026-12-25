@@ -44,7 +44,7 @@ public class Request
     /// <summary>ML model_version that produced BenchmarkPrice, kept for assessment.</summary>
     public string? ModelVersion { get; set; }
 
-    /// <summary>Null while Draft. For v1, must equal BenchmarkPrice and stay within [Min, Max].</summary>
+    /// <summary>Null while Draft. Must be within [PriceRangeMin, PriceRangeMax] when confirmed.</summary>
     public decimal? CustomerOfferPrice { get; set; }
 
     public RequestStatus Status { get; set; } = RequestStatus.Draft;

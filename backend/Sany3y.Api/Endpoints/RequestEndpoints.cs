@@ -100,7 +100,7 @@ public static class RequestEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequireAuthorization(p => p.RequireRole("Customer"));
 
-        // Step (b): client confirms the benchmark price and publishes the request for bidding.
+        // Step (b): client sets their offer (within the benchmark min/max) and publishes the request for bidding.
         group.MapPost("/{requestId:guid}/confirm", async (
             Guid requestId,
             ConfirmRequest dto,
@@ -120,12 +120,9 @@ public static class RequestEndpoints
             if (request.Status != RequestStatus.Draft)
                 return Results.Conflict(new { error = "Only draft requests can be confirmed." });
 
-            if (dto.CustomerOfferPrice != request.BenchmarkPrice)
-                return Results.ValidationProblem(Error("customerOfferPrice",
-                    "For v1 the customer offer price must equal the benchmark price."));
-
             if (dto.CustomerOfferPrice < request.PriceRangeMin || dto.CustomerOfferPrice > request.PriceRangeMax)
-                return Results.ValidationProblem(Error("customerOfferPrice", "Offer price is outside the allowed range."));
+                return Results.ValidationProblem(Error("customerOfferPrice",
+                    $"CustomerOfferPrice must be between {request.PriceRangeMin:0.00} and {request.PriceRangeMax:0.00} EGP."));
 
             var updated = await db.Requests
                 .Where(r => r.RequestId == requestId && r.CustomerId == userId.Value && r.Status == RequestStatus.Draft)
@@ -140,7 +137,7 @@ public static class RequestEndpoints
             return Results.Ok(ToResponse(confirmed));
         })
             .WithName("ConfirmRequest")
-            .WithSummary("Step (b): confirm the benchmark price and publish the request for bidding")
+            .WithSummary("Step (b): confirm an offer price within the benchmark range and publish for bidding")
             .Produces<RequestResponse>(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
