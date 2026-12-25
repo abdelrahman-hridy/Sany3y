@@ -19,6 +19,13 @@ public sealed record MlPredictResponse(
     [property: JsonPropertyName("suggested_price")] decimal SuggestedPrice,
     [property: JsonPropertyName("model_version")] string ModelVersion);
 
+/// <summary>Shape of GET /v1/health, used to check the ML service link.</summary>
+public sealed record MlHealthResponse(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("model_ready")] bool ModelReady,
+    [property: JsonPropertyName("model")] string? Model,
+    [property: JsonPropertyName("database")] string? Database);
+
 public sealed class MlServiceException(string message, int? upstreamStatusCode = null)
     : Exception(message)
 {
@@ -28,6 +35,7 @@ public sealed class MlServiceException(string message, int? upstreamStatusCode =
 public interface IMlPricingClient
 {
     Task<MlPredictResponse> PredictAsync(MlPredictRequest payload, CancellationToken cancellationToken = default);
+    Task<MlHealthResponse> GetHealthAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class MlPricingClient(HttpClient http, ILogger<MlPricingClient> logger) : IMlPricingClient
@@ -40,11 +48,7 @@ public sealed class MlPricingClient(HttpClient http, ILogger<MlPricingClient> lo
         {
             using var response = await http.PostAsJsonAsync("/v1/predict", payload, JsonOptions, cancellationToken);
             if (!response.IsSuccessStatusCode)
-            {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                logger.LogWarning("ML service returned {StatusCode}: {Body}", (int)response.StatusCode, body);
-                throw new MlServiceException("The ML pricing service rejected the request.", (int)response.StatusCode);
-            }
+                throw await ToServiceExceptionAsync(response, "The ML pricing service rejected the request.", cancellationToken);
 
             return await response.Content.ReadFromJsonAsync<MlPredictResponse>(JsonOptions, cancellationToken)
                    ?? throw new MlServiceException("The ML pricing service returned an empty response.");
@@ -54,5 +58,44 @@ public sealed class MlPricingClient(HttpClient http, ILogger<MlPricingClient> lo
             logger.LogError(ex, "Could not reach the ML pricing service at {BaseAddress}", http.BaseAddress);
             throw new MlServiceException("The ML pricing service is unavailable.");
         }
+    }
+
+    public async Task<MlHealthResponse> GetHealthAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync("/v1/health", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw await ToServiceExceptionAsync(response, "The ML pricing service health check failed.", cancellationToken);
+
+            return await response.Content.ReadFromJsonAsync<MlHealthResponse>(JsonOptions, cancellationToken)
+                   ?? throw new MlServiceException("The ML pricing service returned an empty health response.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogError(ex, "Could not reach the ML pricing service at {BaseAddress}", http.BaseAddress);
+            throw new MlServiceException("The ML pricing service is unavailable.");
+        }
+    }
+
+    private static async Task<MlServiceException> ToServiceExceptionAsync(
+        HttpResponseMessage response, string fallback, CancellationToken cancellationToken)
+    {
+        var statusCode = (int)response.StatusCode;
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        string? detail = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("detail", out var prop))
+                detail = prop.ToString();
+        }
+        catch (JsonException)
+        {
+            // Non-JSON upstream error body; keep the generic message.
+        }
+
+        return new MlServiceException(
+            string.IsNullOrWhiteSpace(detail) ? fallback : $"{fallback}: {detail}", statusCode);
     }
 }

@@ -83,7 +83,15 @@ public static class ReviewEndpoints
             await tx.CommitAsync(ct);
 
             return Results.Created($"/reviews/{review.ReviewId}", ToResponse(review));
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("CreateReview")
+            .WithTags("Reviews")
+            .WithSummary("Step 5: review the assigned technician after the request is Completed")
+            .Produces<ReviewResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
 
         app.MapGet("/technicians/{technicianId:guid}/reviews", async (
             Guid technicianId,
@@ -96,6 +104,10 @@ public static class ReviewEndpoints
                 .ToListAsync(ct);
 
             return Results.Ok(reviews.Select(ToResponse).ToArray());
-        });
+        })
+            .WithName("GetTechnicianReviews")
+            .WithTags("Reviews")
+            .WithSummary("List reviews for a technician")
+            .Produces<ReviewResponse[]>(StatusCodes.Status200OK);
     }
 }

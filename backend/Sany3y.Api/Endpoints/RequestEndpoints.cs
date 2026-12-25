@@ -12,7 +12,7 @@ public static class RequestEndpoints
 {
     public static void MapRequestEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/requests").RequireAuthorization();
+        var group = app.MapGroup("/requests").RequireAuthorization().WithTags("Requests");
 
         // Step (a): get a benchmark price from the ML service and persist a Draft request
         // with ModelVersion and PredictionId for assessment.
@@ -90,7 +90,15 @@ public static class RequestEndpoints
                 request.PriceRangeMin,
                 request.PriceRangeMax,
                 request.ModelVersion));
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("QuoteRequest")
+            .WithSummary("Step (a): get an ML benchmark price and save a Draft request")
+            .Produces<QuoteResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
 
         // Step (b): client confirms the benchmark price and publishes the request for bidding.
         group.MapPost("/{requestId:guid}/confirm", async (
@@ -130,7 +138,14 @@ public static class RequestEndpoints
 
             var confirmed = await db.Requests.AsNoTracking().FirstAsync(r => r.RequestId == requestId, ct);
             return Results.Ok(ToResponse(confirmed));
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("ConfirmRequest")
+            .WithSummary("Step (b): confirm the benchmark price and publish the request for bidding")
+            .Produces<RequestResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
 
         // Customer's own requests (including drafts, so ModelVersion/benchmark are reviewable).
         group.MapGet("/my", async (ClaimsPrincipal claims, Sany3yDbContext db, CancellationToken ct) =>
@@ -145,7 +160,11 @@ public static class RequestEndpoints
                 .ToListAsync(ct);
 
             return Results.Ok(requests.Select(r => ToResponse(r)).ToArray());
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("GetMyRequests")
+            .WithSummary("List the customer's own requests, including drafts")
+            .Produces<RequestResponse[]>(StatusCodes.Status200OK)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
 
         // Technician sees Open requests matching their service category.
         // Exact coordinates are hidden until the technician is assigned.
@@ -166,7 +185,12 @@ public static class RequestEndpoints
                 .ToListAsync(ct);
 
             return Results.Ok(requests.Select(r => ToResponse(r, includeExactLocation: false)).ToArray());
-        }).RequireAuthorization(p => p.RequireRole("Technician"));
+        })
+            .WithName("GetAvailableRequests")
+            .WithSummary("List Open requests in the technician's service category (exact coordinates hidden)")
+            .Produces<RequestResponse[]>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .RequireAuthorization(p => p.RequireRole("Technician"));
 
         group.MapGet("/{requestId:guid}", async (
             Guid requestId,
@@ -196,7 +220,12 @@ public static class RequestEndpoints
 
             var includeLocation = request.CustomerId == userId.Value || request.AssignedTechnicianId == userId.Value;
             return Results.Ok(ToResponse(request, includeLocation));
-        });
+        })
+            .WithName("GetRequest")
+            .WithSummary("Get one request by ID; exact coordinates are hidden from unassigned technicians")
+            .Produces<RequestResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         // Step 3(c): customer sees all bids made for their request.
         group.MapGet("/{requestId:guid}/bids", async (
@@ -221,7 +250,12 @@ public static class RequestEndpoints
                 .ToListAsync(ct);
 
             return Results.Ok(bids.Select(ToResponse).ToArray());
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("GetRequestBids")
+            .WithSummary("Step 3(c): list all bids on the customer's request")
+            .Produces<BidResponse[]>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
     }
 
     private static Dictionary<string, string[]> ValidateQuote(QuoteRequest dto)

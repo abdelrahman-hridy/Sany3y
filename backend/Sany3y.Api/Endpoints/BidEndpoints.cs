@@ -11,8 +11,8 @@ public static class BidEndpoints
 {
     public static void MapBidEndpoints(this WebApplication app)
     {
-        var requests = app.MapGroup("/requests").RequireAuthorization();
-        var bids = app.MapGroup("/bids").RequireAuthorization();
+        var requests = app.MapGroup("/requests").RequireAuthorization().WithTags("Bids");
+        var bids = app.MapGroup("/bids").RequireAuthorization().WithTags("Bids");
 
         // technician places a bid on an Open request in their category.
         requests.MapPost("/{requestId:guid}/bids", async (
@@ -81,7 +81,15 @@ public static class BidEndpoints
                 .Include(b => b.Technician).ThenInclude(t => t.User)
                 .FirstAsync(b => b.BidId == bid.BidId, ct);
             return Results.Created($"/bids/{bid.BidId}", ToResponse(created));
-        }).RequireAuthorization(p => p.RequireRole("Technician"));
+        })
+            .WithName("PlaceBid")
+            .WithSummary("Technician places a bid within the request's price range")
+            .Produces<BidResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization(p => p.RequireRole("Technician"));
 
         // Technician can edit their own pending bid before acceptance.
         bids.MapPut("/{bidId:guid}", async (
@@ -122,7 +130,15 @@ public static class BidEndpoints
                 .Include(b => b.Technician).ThenInclude(t => t.User)
                 .FirstAsync(b => b.BidId == bidId, ct);
             return Results.Ok(ToResponse(updated));
-        }).RequireAuthorization(p => p.RequireRole("Technician"));
+        })
+            .WithName("UpdateBid")
+            .WithSummary("Technician edits their own pending bid on an open request")
+            .Produces<BidResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization(p => p.RequireRole("Technician"));
 
         // Step 3(d): client accepts exactly one bid. Atomic transitions prevent double booking
         // and concurrent acceptances.
@@ -185,7 +201,13 @@ public static class BidEndpoints
 
             var result = await db.Requests.AsNoTracking().FirstAsync(r => r.RequestId == requestId, ct);
             return Results.Ok(ToResponse(result));
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("AcceptBid")
+            .WithSummary("Step 3(d): customer accepts exactly one bid")
+            .Produces<RequestResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
 
         // the job is done once the client marks it completed;
         // this is the only state that allows a review.
@@ -228,7 +250,13 @@ public static class BidEndpoints
 
             var result = await db.Requests.AsNoTracking().FirstAsync(r => r.RequestId == requestId, ct);
             return Results.Ok(ToResponse(result));
-        }).RequireAuthorization(p => p.RequireRole("Customer"));
+        })
+            .WithName("CompleteRequest")
+            .WithSummary("Mark an accepted request as Completed (required before reviewing)")
+            .Produces<RequestResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization(p => p.RequireRole("Customer"));
     }
 
     private static Dictionary<string, string[]>? ValidateBidPrice(decimal price, Request request)

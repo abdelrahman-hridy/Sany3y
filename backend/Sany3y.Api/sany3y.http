@@ -4,6 +4,9 @@
 ### Health
 GET {{host}}/health
 
+### ML service link health (proxies GET /v1/health of MlService:BaseUrl)
+GET {{host}}/health/ml
+
 ### Service catalog (categories, subcategories, zone classes, price bounds)
 GET {{host}}/catalog
 

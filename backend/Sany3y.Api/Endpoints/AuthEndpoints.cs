@@ -13,7 +13,7 @@ public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/auth");
+        var group = app.MapGroup("/auth").WithTags("Auth");
 
         // POST /auth/signup/client
         group.MapPost("/signup/client", async (
@@ -55,7 +55,12 @@ public static class AuthEndpoints
             }
 
             return Results.Created($"/auth/users/{user.UserId}", new LoginResponse(tokens.CreateToken(user), ToResponse(user)));
-        });
+        })
+            .WithName("SignupClient")
+            .WithSummary("Register a client account and receive a JWT")
+            .Produces<LoginResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         // POST /auth/signup/technician
         group.MapPost("/signup/technician", async (
@@ -122,7 +127,12 @@ public static class AuthEndpoints
             }
 
             return Results.Created($"/auth/users/{user.UserId}", new LoginResponse(tokens.CreateToken(user), ToResponse(user)));
-        });
+        })
+            .WithName("SignupTechnician")
+            .WithSummary("Register a technician with a service category and receive a JWT")
+            .Produces<LoginResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         // POST /auth/login
         group.MapPost("/login", async (
@@ -157,7 +167,11 @@ public static class AuthEndpoints
                     .FirstOrDefaultAsync(t => t.TechnicianId == user.UserId, ct);
 
             return Results.Ok(new LoginResponse(tokens.CreateToken(user), ToResponse(user)));
-        });
+        })
+            .WithName("Login")
+            .WithSummary("Log in with phone number or email and password")
+            .Produces<LoginResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized);
     }
 
     private static string? NormalizeEmail(string? email) =>
